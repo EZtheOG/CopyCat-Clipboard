@@ -80,7 +80,8 @@ dependencies:
   purchases_flutter: ^9.2.0
   purchases_ui_flutter: ^9.2.0
   supabase_flutter: ^2.9.1
-  supabase_auth_ui: ^0.5.5
+  supabase_auth_ui:
+    path: packages/supabase_auth_ui
   super_clipboard: ^0.9.1
   super_drag_and_drop: ^0.9.1
   easy_worker: ^1.2.3
@@ -110,6 +111,7 @@ dev_dependencies:
 
 dependency_overrides:
   connectivity_plus: 7.0.0
+  font_awesome_flutter: 11.0.0
 
 flutter:
   generate: true

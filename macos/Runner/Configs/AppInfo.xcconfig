@@ -8,7 +8,7 @@
 PRODUCT_NAME = CopyCat
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.entilitystudio.CopyCat
+PRODUCT_BUNDLE_IDENTIFIER = com.eztheog.CopyCat
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2024 entilitystudio. All rights reserved.
