@@ -44,6 +44,11 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# Local Xcode/SwiftPM resolution churn
+*.xcresult
+macos/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+macos/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
