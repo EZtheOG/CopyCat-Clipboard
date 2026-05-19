@@ -171,7 +171,7 @@ class CopyCatAccessibilityService : AccessibilityService() {
                 }
 
                 val ackTextSplit = event.text.toString().split(",")
-                Log.d(logTag, "Ack TEXT: ${event.text} | $ackTextSplit")
+                Log.d(logTag, "Copy acknowledgement event detected")
 
                 if (strictCheck && ackTextSplit.size > 1 || notificationAckText.isBlank()) {
                     val detectionText = ackTextSplit.first()
@@ -215,7 +215,7 @@ class CopyCatAccessibilityService : AccessibilityService() {
                     detectCopyAckComplete()
                     return
                 }
-                Log.d(logTag, "Notification Text: $ackText | Expected: $notificationAckText")
+                Log.d(logTag, "Copy notification event detected")
                 val copyDetected = ackText == notificationAckText
                 if (copyDetected && ((strictCheck && event.packageName.contains("android")) || !strictCheck)) onCopyEvent()
                 else if (!strictCheck) debounceOnCopyEvent()

@@ -1,9 +1,27 @@
 import 'dart:async';
+import 'dart:convert' show base64Decode, base64Encode, utf8;
 import 'dart:math' show Random;
+import 'dart:typed_data';
 
 import 'package:easy_worker/easy_worker.dart';
 import 'package:encrypt/encrypt.dart';
+import 'package:pointycastle/export.dart' as pc;
 import 'package:uuid/uuid.dart';
+
+const String _aeadPrefix = "v2:";
+const int _aeadNonceLength = 12;
+const int _aeadTagLengthBits = 128;
+
+Uint8List _randomBytes(int length) {
+  final random = Random.secure();
+  return Uint8List.fromList(
+    List<int>.generate(length, (_) => random.nextInt(256)),
+  );
+}
+
+Uint8List _asBytes(List<int> value) {
+  return value is Uint8List ? value : Uint8List.fromList(value);
+}
 
 String generateSecurePassword(int length) {
   const String upperCaseLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -74,26 +92,73 @@ class EncryptionSecret {
 }
 
 class EncryptionManager {
+  late final EncryptionSecret _secret;
   late final IV _iv;
-  late final Encrypter encrypter;
+  late final Encrypter _legacyEncrypter;
 
   EncryptionManager(EncryptionSecret secret) {
+    _secret = secret;
     _iv = secret.iv;
-    encrypter = Encrypter(AES(secret.key, mode: AESMode.cfb64));
+    _legacyEncrypter = Encrypter(AES(secret.key, mode: AESMode.cfb64));
+  }
+
+  String _encryptLegacy(String content, [String? customIV]) {
+    final iv = customIV != null ? IV.fromBase64(customIV) : _iv;
+    return _legacyEncrypter.encrypt(content, iv: iv).base64;
+  }
+
+  String _decryptLegacy(String content, [String? customIV]) {
+    final iv = customIV != null ? IV.fromBase64(customIV) : _iv;
+    return _legacyEncrypter.decrypt64(content, iv: iv);
   }
 
   String encrypt(String content, [String? customIV]) {
-    final iv = customIV != null ? IV.fromBase64(customIV) : _iv;
-    return encrypter.encrypt(content, iv: iv).base64;
+    if (customIV != null) return _encryptLegacy(content, customIV);
+
+    final nonce = _randomBytes(_aeadNonceLength);
+    final cipher = pc.GCMBlockCipher(pc.AESEngine())
+      ..init(
+        true,
+        pc.AEADParameters(
+          pc.KeyParameter(_asBytes(_secret.key.bytes)),
+          _aeadTagLengthBits,
+          nonce,
+          Uint8List(0),
+        ),
+      );
+
+    final encrypted = cipher.process(_asBytes(utf8.encode(content)));
+    return "$_aeadPrefix${base64Encode(nonce + encrypted)}";
   }
 
   String decrypt(String content, [String? customIV]) {
-    final iv = customIV != null ? IV.fromBase64(customIV) : _iv;
-    return encrypter.decrypt64(content, iv: iv);
+    if (!content.startsWith(_aeadPrefix)) {
+      return _decryptLegacy(content, customIV);
+    }
+
+    final payload = base64Decode(content.substring(_aeadPrefix.length));
+    if (payload.length <= _aeadNonceLength) {
+      throw DecryptionException("Invalid encrypted payload");
+    }
+
+    final nonce = _asBytes(payload.sublist(0, _aeadNonceLength));
+    final encrypted = _asBytes(payload.sublist(_aeadNonceLength));
+    final cipher = pc.GCMBlockCipher(pc.AESEngine())
+      ..init(
+        false,
+        pc.AEADParameters(
+          pc.KeyParameter(_asBytes(_secret.key.bytes)),
+          _aeadTagLengthBits,
+          nonce,
+          Uint8List(0),
+        ),
+      );
+
+    return utf8.decode(cipher.process(encrypted));
   }
 }
 
-Encrypter? _aesEncrypter;
+EncryptionManager? _encryptionManager;
 EncryptionSecret? _encSecret;
 
 enum EncDecType {
@@ -117,37 +182,23 @@ void _encryptorEntryPoint(
   final (id, content, secret, customIV, action) = payload;
   if (id == "") return;
 
-  IV? iv;
   if (id != "PING") {
     _encSecret ??= EncryptionSecret.deserilize(secret);
-    iv = customIV != null ? IV.fromBase64(customIV) : _encSecret?.iv;
-    // logger.d("KEY: ${_encSecret!.key.bytes}");
-
-    // if (customIV != null) {
-    //   logger.d("Custom IV: ${iv?.bytes}");
-    // } else {
-    //   logger.d("IV: ${iv?.bytes}");
-    // }
-    _aesEncrypter ??= Encrypter(
-      AES(
-        _encSecret!.key,
-        mode: AESMode.cfb64,
-      ),
-    );
+    _encryptionManager ??= EncryptionManager(_encSecret!);
   }
 
   switch (action) {
     case EncDecType.encrypt:
       try {
-        final encrypted = _aesEncrypter!.encrypt(content, iv: iv);
-        send((id, encrypted.base64));
+        final encrypted = _encryptionManager!.encrypt(content, customIV);
+        send((id, encrypted));
       } catch (e) {
         send((id, EncryptionException(e.toString())));
       }
 
     case EncDecType.decrypt:
       try {
-        final decrypted = _aesEncrypter!.decrypt64(content, iv: iv);
+        final decrypted = _encryptionManager!.decrypt(content, customIV);
         send((id, decrypted));
       } catch (e) {
         send((id, DecryptionException(e.toString())));

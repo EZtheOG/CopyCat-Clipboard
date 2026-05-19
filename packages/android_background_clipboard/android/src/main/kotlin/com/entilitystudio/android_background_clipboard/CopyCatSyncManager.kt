@@ -86,7 +86,6 @@ class CopyCatSyncManager(applicationContext: Context) {
         }
 
         Log.d(logTag, "Configuring CopyCat Sync")
-        Log.d(logTag, "tokenKey = $tokenKey")
         token = sp.getString(tokenKey, "{}")!!
         load()
         if (!BuildConfig.RELEASE) {

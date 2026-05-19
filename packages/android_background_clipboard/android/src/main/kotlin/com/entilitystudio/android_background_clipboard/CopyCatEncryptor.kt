@@ -1,74 +1,82 @@
 package com.entilitystudio.android_background_clipboard
 
 import android.os.Build
-import android.util.Log
 import androidx.annotation.RequiresApi
 import java.util.Base64
+import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 
 @RequiresApi(Build.VERSION_CODES.O)
 class CopyCatEncryptor(key: String, iv: String) {
-    private val cipher: Cipher
+    private val legacyCipher: Cipher
     private val secretKeySpec: SecretKeySpec
     private val ivParameterSpec: IvParameterSpec
     private val base64Encoder: Base64.Encoder = Base64.getEncoder()
     private val base64Decoder: Base64.Decoder = Base64.getDecoder()
+    private val secureRandom = SecureRandom()
+
+    companion object {
+        private const val AEAD_PREFIX = "v2:"
+        private const val AEAD_NONCE_LENGTH = 12
+        private const val AEAD_TAG_LENGTH_BITS = 128
+    }
 
     init {
-        // Log the raw key and IV
-        Log.d("CopyCatEncryptor", "Raw Key: $key")
-        Log.d("CopyCatEncryptor", "Raw IV (Base64): $iv")
-
         val keyBytes = key.toByteArray(Charsets.UTF_8)
         val ivBytes = base64Decoder.decode(iv)
-
-        // Log the decoded key and IV in byte form
-        Log.d("CopyCatEncryptor", "Key Bytes: ${keyBytes.contentToString()}")
-        Log.d("CopyCatEncryptor", "IV Bytes: ${ivBytes.contentToString()}")
 
         require(keyBytes.size == 32) {
             "Invalid AES key size. Key must 32 bytes."
         }
 
-        // Initialize the cipher, key spec, and IV spec
-        cipher = Cipher.getInstance("AES/CFB64/PKCS5Padding")
+        legacyCipher = Cipher.getInstance("AES/CFB64/PKCS5Padding")
         secretKeySpec = SecretKeySpec(keyBytes, "AES")
         ivParameterSpec = IvParameterSpec(ivBytes)
     }
 
     fun encrypt(data: String): String {
-        Log.d("CopyCatEncryptor", "Encrypting Data: $data")
+        val nonce = ByteArray(AEAD_NONCE_LENGTH)
+        secureRandom.nextBytes(nonce)
 
-        cipher.init(Cipher.ENCRYPT_MODE, secretKeySpec, ivParameterSpec)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            secretKeySpec,
+            GCMParameterSpec(AEAD_TAG_LENGTH_BITS, nonce),
+        )
         val encryptedBytes = cipher.doFinal(data.toByteArray(Charsets.UTF_8))
 
-        // Log intermediate encryption results
-        Log.d("CopyCatEncryptor", "Encrypted Bytes: ${encryptedBytes.contentToString()}")
-
-        val base64Encrypted = base64Encoder.encodeToString(encryptedBytes)
-        Log.d("CopyCatEncryptor", "Base64 Encrypted Data: $base64Encrypted")
-
-        return base64Encrypted
+        return AEAD_PREFIX + base64Encoder.encodeToString(nonce + encryptedBytes)
     }
 
     fun decrypt(encryptedData: String): String {
-        Log.d("CopyCatEncryptor", "Decrypting Data: $encryptedData")
+        if (!encryptedData.startsWith(AEAD_PREFIX)) {
+            legacyCipher.init(Cipher.DECRYPT_MODE, secretKeySpec, ivParameterSpec)
+            val encryptedBytes = base64Decoder.decode(encryptedData)
 
-        cipher.init(Cipher.DECRYPT_MODE, secretKeySpec, ivParameterSpec)
-        val encryptedBytes = base64Decoder.decode(encryptedData)
+            val decryptedBytes = legacyCipher.doFinal(encryptedBytes)
+            return String(decryptedBytes, Charsets.UTF_8)
+        }
 
-        // Log intermediate decryption results
-        Log.d("CopyCatEncryptor", "Decoded Encrypted Bytes: ${encryptedBytes.contentToString()}")
+        val payload = base64Decoder.decode(encryptedData.substring(AEAD_PREFIX.length))
+        require(payload.size > AEAD_NONCE_LENGTH) {
+            "Invalid encrypted payload."
+        }
+
+        val nonce = payload.copyOfRange(0, AEAD_NONCE_LENGTH)
+        val encryptedBytes = payload.copyOfRange(AEAD_NONCE_LENGTH, payload.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            secretKeySpec,
+            GCMParameterSpec(AEAD_TAG_LENGTH_BITS, nonce),
+        )
 
         val decryptedBytes = cipher.doFinal(encryptedBytes)
-        val decryptedString = String(decryptedBytes, Charsets.UTF_8)
-
-        // Log the final decrypted string
-        Log.d("CopyCatEncryptor", "Decrypted String: $decryptedString")
-
-        return decryptedString
+        return String(decryptedBytes, Charsets.UTF_8)
     }
 }

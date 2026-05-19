@@ -54,6 +54,7 @@ dependencies:
   flutter_platform_alert: ^0.8.0
   device_preview_screenshot: ^1.0.0
   encrypt: ^5.0.3
+  pointycastle: ^3.9.1
   upgrader: 11.4.0
   retry: ^3.1.2
   launch_at_startup: ^0.3.1

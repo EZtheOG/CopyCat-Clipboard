@@ -125,13 +125,13 @@ class CopyCatSharedStorage private constructor(applicationContext: Context) {
     }
 
     fun readSecure(key: String): String? {
-        Log.d(logTag, "Reading $key from secure storage")
+        Log.d(logTag, "Reading value from secure storage")
         val encrypted = sp.getString(key, "").toString()
         if (encrypted.isNotBlank()) {
             val decoded = Base64.decode(encrypted, Base64.DEFAULT)
             return keystore.decryptData(decoded)
         }
-        Log.d(logTag, "$key not found in secure storage")
+        Log.d(logTag, "Requested secure value was not found")
         return null
     }
 
@@ -142,7 +142,7 @@ class CopyCatSharedStorage private constructor(applicationContext: Context) {
 
     fun writeSecure(key: String, value: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Log.d(logTag, "Writing $key to secure storage")
+            Log.d(logTag, "Writing value to secure storage")
             val encrypted = keystore.encryptData(value)
             val encoded = Base64.encodeToString(encrypted, Base64.DEFAULT)
             val editor = sp.edit()
@@ -184,7 +184,7 @@ class CopyCatSharedStorage private constructor(applicationContext: Context) {
     }
 
     fun write(key: String, value: Any) {
-        Log.d(logTag, "Writing $key = $value to storage")
+        Log.d(logTag, "Writing app setting to storage")
         val editor = sp.edit()
         when (value) {
             is String -> {
@@ -207,7 +207,7 @@ class CopyCatSharedStorage private constructor(applicationContext: Context) {
     }
 
     fun read(key: String, type: String): Any? {
-        Log.d(logTag, "Reading $key of type $type from storage")
+        Log.d(logTag, "Reading app setting from storage")
         return when (type) {
             "string" -> sp.getString(key, "")
             "int" -> sp.getInt(key, 0)
@@ -256,12 +256,11 @@ class CopyCatSharedStorage private constructor(applicationContext: Context) {
         
         // Sync to server if enabled
         if (syncEnabled) {
-            // Encrypt clip if encryption is enabled
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && encryptor != null) {
                 val encryptedText = encryptor?.encrypt(text).toString()
                 writeTextClipToServer(encryptedText, type, nextId, true, label)
             } else {
-                writeTextClipToServer(text, type, nextId, false, label)
+                Log.w(logTag, "Skipping remote sync because end-to-end encryption is not available.")
             }
         }
     }

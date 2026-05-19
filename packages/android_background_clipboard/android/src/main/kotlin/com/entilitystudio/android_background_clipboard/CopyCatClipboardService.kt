@@ -73,7 +73,6 @@ class CopyCatClipboardService : Service() {
 
     fun performClipboardRead(appPackageName: String) {
         Log.d(logTag, "Current Package: $appPackageName")
-        Log.d(logTag, "Current Exclusions: ${copycatStorage.excludedPackages}")
         if (!copycatStorage.serviceEnabled) {
             Log.w(logTag, "Service not configured")
             return
@@ -136,7 +135,7 @@ class CopyCatClipboardService : Service() {
             if (link.getConfidenceScore(TextClassifier.TYPE_URL) == 1.0f) {
                 val url = text.substring(link.start, link.end)
                 if (url.startsWith("http://") || url.startsWith("https://")) {
-                    Log.d(logTag, "Clipboard Link: $url")
+                    Log.d(logTag, "Clipboard link detected")
                     return writeTextToCopyCatClipboard(url, ClipType.Url, label)
                 }
             }
@@ -144,14 +143,14 @@ class CopyCatClipboardService : Service() {
                 if (copycatStorage.excludeEmail) return ClipAction.Excluded
 
                 val email = text.substring(link.start, link.end)
-                Log.d(logTag, "Clipboard Email: $email")
+                Log.d(logTag, "Clipboard email detected")
                 return writeTextToCopyCatClipboard(email, ClipType.Email, label)
             }
             if (link.getConfidenceScore(TextClassifier.TYPE_PHONE) == 1.0f) {
                 if (copycatStorage.excludePhone) return ClipAction.Excluded
 
                 val phone = text.substring(link.start, link.end)
-                Log.d(logTag, "Clipboard Phone: $phone")
+                Log.d(logTag, "Clipboard phone number detected")
                 return writeTextToCopyCatClipboard(phone, ClipType.Phone, label)
             }
         }
@@ -184,7 +183,7 @@ class CopyCatClipboardService : Service() {
                 val clipLabel = clipData.description?.label?.toString()
                 Log.d(logTag, "Description Label: $clipLabel")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    Log.d(logTag, "Description Extras: ${clipData.description?.extras}")
+                    Log.d(logTag, "Description contains extras: ${clipData.description?.extras != null}")
                 }
                 val item = clipData.getItemAt(0)
 
@@ -205,14 +204,14 @@ class CopyCatClipboardService : Service() {
                 if (actionStatus != ClipAction.Excluded) {
                     if (actionStatus != ClipAction.Success)
                         item.text?.let {
-                            Log.d(logTag, "Clipboard Text: $it")
+                            Log.d(logTag, "Clipboard text detected")
                             actionStatus =
                                 writeTextToCopyCatClipboard(it.toString(), ClipType.Text, clipLabel)
                         }
 
                     if (actionStatus != ClipAction.Success)
                         item.uri?.let {
-                            Log.d(logTag, "Clipboard URI: $it")
+                            Log.d(logTag, "Clipboard URI detected")
                             actionStatus = readUriClip(it, clipLabel)
                         }
                 }
@@ -220,7 +219,6 @@ class CopyCatClipboardService : Service() {
 
             withContext(Dispatchers.Main) {
                 Log.d(logTag, "Clip Action: $actionStatus")
-                Log.d(logTag, "Clip Content: $lastCopiedText")
                 when (actionStatus) {
                     ClipAction.Duplicate -> {
                         if (!disableDuplicateAnnouncement) {
